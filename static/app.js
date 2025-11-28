@@ -1,4 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
+    
+
     // Referencias
     const publicHeader = document.getElementById('public-header');
     const publicMain = document.getElementById('public-main');
@@ -17,48 +19,43 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- AUTENTICACIÓN ROBUSTA ---
     async function handleAuth(e, type) {
-        e.preventDefault();
-        let email, password, endpoint;
+    e.preventDefault();
+    let email, password, endpoint;
 
-        // Leer los inputs correctos según el formulario
-        if (type === 'login') {
-            email = document.getElementById('login-email').value;
-            password = document.getElementById('login-pass').value;
-            endpoint = '/login';
-        } else {
-            email = document.getElementById('reg-email').value;
-            password = document.getElementById('reg-pass').value;
-            endpoint = '/register';
-        }
-
-        try {
-            const res = await fetch(endpoint, {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ email, password })
-            });
-            const data = await res.json();
-
-            if (data.success) {
-                alert(data.message);
-                authModal.hide();
-                if (type === 'login') toggleView(true); // Entrar al dashboard
-            } else {
-                alert(data.message);
-            }
-        } catch (error) { console.error(error); alert('Error de servidor.'); }
+    if (type === 'login') {
+        email = document.getElementById('login-email').value;
+        password = document.getElementById('login-pass').value;
+        endpoint = '/login';
+    } else {
+        email = document.getElementById('reg-email').value;
+        password = document.getElementById('reg-pass').value;
+        endpoint = '/register';
     }
 
-    if(loginForm) loginForm.addEventListener('submit', (e) => handleAuth(e, 'login'));
-    if(registerForm) registerForm.addEventListener('submit', (e) => handleAuth(e, 'register'));
-    
-    if(logoutButton) {
-        logoutButton.addEventListener('click', async () => {
-            await fetch('/logout');
-            toggleView(false);
-            localStorage.removeItem('userPlan');
+    try {
+        const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ email, password })
         });
+        const data = await res.json();
+        console.log('LOGIN_RESPONSE', data);
+
+        if (data.success) {
+            alert(data.message);
+            authModal.hide();
+            if (type === 'login') {
+                await checkSession();   // 🔥 refresca rol + plan desde backend
+            }
+        } else {
+            alert(data.message);
+        }
+    } catch (error) {
+        console.error(error);
+        alert('Error de servidor.');
     }
+}
+
 
     function toggleView(isLoggedIn) {
         if (isLoggedIn) {
@@ -73,32 +70,49 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    async function checkSession() {
-        try {
-            const res = await fetch('/api/session');
-            const data = await res.json();
-            if (data.logged_in) {
-                toggleView(true);
+   async function checkSession() {
+    try {
+        const res = await fetch('/api/session');
+        const data = await res.json();
 
-                const badge = document.getElementById('subscription-badge');
-                if (badge && data.plan && data.plan !== 'STANDARD') {
-                    const plan = data.plan.toUpperCase();
-                    badge.className = `p-3 rounded shadow w-75 ${
-                        plan === 'VIP' ? 'bg-warning text-dark' : 'bg-info text-white'
-                    }`;
-                    badge.innerHTML = `<h3 class="m-0 fw-bold">CUENTA ${plan}</h3>`;
-                }
-            } else {
-                toggleView(false);
+        if (data.logged_in) {
+            toggleView(true);
+
+            // Badge del plan
+            const badge = document.getElementById('subscription-badge');
+            if (badge && data.plan && data.plan !== 'STANDARD') {
+                const plan = data.plan.toUpperCase();
+                badge.className = `p-3 rounded shadow w-75 ${
+                    plan === 'VIP' ? 'bg-warning text-dark' : 'bg-info text-white'
+                }`;
+                badge.innerHTML = `<h3 class="m-0 fw-bold">CUENTA ${plan}</h3>`;
             }
-        } catch (e) {
+
+            // Badge del rol (ADMIN | USUARIO)
+            const roleBadge = document.getElementById('role-badge');
+            if (roleBadge) {
+                const isAdmin = data.role === 'admin';
+                roleBadge.textContent = isAdmin ? 'ADMIN' : 'USUARIO';
+                roleBadge.className = 'badge ms-2 ' + (isAdmin ? 'bg-danger' : 'bg-secondary');
+                // Mostrar panel de admin solo si el rol es admin
+                const adminPanelLink = document.getElementById('admin-panel-link');
+                if (adminPanelLink) {
+                    if (data.role === 'admin') {
+                        adminPanelLink.classList.remove('d-none');
+                    } else {
+                        adminPanelLink.classList.add('d-none');
+                    }
+                }
+
+            }
+
+        } else {
             toggleView(false);
         }
+    } catch (e) {
+        toggleView(false);
     }
-
-    // Al final de DOMContentLoaded:
-    checkSession();
-
+}
 
     // --- NAVEGACIÓN ---
     function setActiveView(activeArea) {
@@ -194,4 +208,26 @@ document.addEventListener('DOMContentLoaded', () => {
     // Gráficos (Simplificado)
     function loadCharts() { /* Lógica de ChartJS se mantiene igual que antes */ }
     function loadAICharts() { /* Lógica de ChartJS se mantiene igual que antes */ }
+
+    // --- CONECTAR FORMULARIOS ---
+    if (loginForm) {
+        loginForm.addEventListener('submit', (e) => handleAuth(e, 'login'));
+    }
+
+    if (registerForm) {
+        registerForm.addEventListener('submit', (e) => handleAuth(e, 'register'));
+    }
+
+
+        // Al terminar de definir todo:
+    if (logoutButton) {
+        logoutButton.addEventListener('click', async () => {
+            await fetch('/logout');
+            localStorage.removeItem('userPlan');
+            await checkSession(); 
+        });
+    }
+
+    checkSession();
+
 });

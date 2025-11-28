@@ -54,17 +54,23 @@
                     <li class="nav-item"><a class="nav-link text-white" href="#" id="social-news-link">Índice de Noticias - Redes</a></li>
                     <li class="nav-item"><a class="nav-link text-white" href="#" id="reports-link">Reportes (Gráficos)</a></li>
                     <li class="nav-item"><a class="nav-link text-white" href="#" id="ai-link">Métricas IA</a></li>
+                    <li class="nav-item d-none" id="admin-panel-link">  <a class="nav-link text-white" href="#" id="admin-link">Administración</a>
+                    </li>
                     <li class="nav-item"><a class="nav-link text-white" href="#" id="account-link">Cuenta</a></li>
                     <li class="nav-item mt-5"><button class="btn w-100" id="logout-button">Salir</button></li>
                 </ul>
             </div>
 
             <div id="page-content-wrapper" class="flex-grow-1 p-4">
-                <h1 class="mb-4 border-bottom pb-2 d-flex justify-content-between align-items-center">
-                    <span id="menu-fallback-trigger" class="px-2 py-1 btn btn-sm btn-outline-dark d-none">▶</span>
-                    Índice de Noticias Scrapeadas
-                    <small class="text-muted" id="current-date"></small>
+                 <h1 class="mb-4 border-bottom pb-2 d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center gap-2">
+                <span id="menu-fallback-trigger" class="px-2 py-1 btn btn-sm btn-outline-dark d-none">▶</span>
+                Índice de Noticias Scrapeadas
+                <span id="role-badge" class="badge bg-secondary ms-2">USUARIO</span>
+                </div>
+                <small class="text-muted" id="current-date"></small>
                 </h1>
+
                 
                 <div id="news-list-area"><p class="text-muted">Cargando noticias...</p></div>
                 <div id="social-news-area" class="d-none"><h2 class="mb-4 text-info">Redes Sociales (Reddit)</h2><div id="social-content-list" class="row"></div></div>

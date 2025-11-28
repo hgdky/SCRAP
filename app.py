@@ -52,6 +52,14 @@ SMTP_PORT = int(os.getenv("SMTP_PORT", 465))
 SENDER_EMAIL = os.getenv("SENDER_EMAIL")
 SENDER_PASSWORD = os.getenv("SENDER_PASSWORD")
 
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL")
+print("ADMIN_EMAIL RAW:", repr(ADMIN_EMAIL))
+if ADMIN_EMAIL:
+    ADMIN_EMAIL = ADMIN_EMAIL.lower()
+    print("ADMIN_EMAIL NORMALIZADO:", repr(ADMIN_EMAIL))
+
+
+
 app.config['SECRET_KEY'] = os.getenv("FLASK_SECRET_KEY", os.urandom(24))
 
 # ===============================
@@ -236,22 +244,38 @@ def register():
     return jsonify({'success': True, 'message': 'Registrado'})
 
 @app.route('/login', methods=['POST'])
-@app.route('/login', methods=['POST'])
 def login():
     d = request.get_json()
-    u = User.query.filter_by(email=d.get('email')).first()
+
+    # correo que escribió el usuario, normalizado
+    email_raw = d.get('email', '')
+    email_login = email_raw.strip().lower()
+
+    u = User.query.filter_by(email=email_raw).first()
+
     if u and u.check_password(d.get('password')):
         session['user_id'] = u.id
-        session.setdefault('plan', 'STANDARD')
-        session.setdefault('role', 'user')
-        return jsonify({'success': True, 'message': 'Sesión Iniciada Correctamente'}) 
+        session['plan'] = 'STANDARD'
+
+        # ADMIN_EMAIL viene del .env y ya lo normalizamos a lower
+        if ADMIN_EMAIL and email_login == ADMIN_EMAIL:
+            session['role'] = 'admin'
+        else:
+            session['role'] = 'user'
+
+        return jsonify({'success': True, 'message': 'Sesión Iniciada Correctamente'})
+
     return jsonify({'success': False, 'message': 'Credenciales inválidas'}), 401
+
 
 
 @app.route('/logout')
 def logout():
     session.pop('user_id', None)
+    session.pop('role', None)
+    session.pop('plan', None)
     return jsonify({'success': True})
+
 
 @app.route('/api/news')
 def get_news():
