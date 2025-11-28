@@ -1,5 +1,6 @@
-from flask import Flask, render_template, request, jsonify, session
+from flask import Flask, render_template, request, jsonify, session, Response
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import or_
 from apscheduler.schedulers.background import BackgroundScheduler 
 import atexit 
 import os
@@ -10,29 +11,35 @@ import urllib3
 import time
 import random
 from textblob import TextBlob
+# SELENIUM
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.options import Options
 from webdriver_manager.chrome import ChromeDriverManager
 from webdriver_manager.core.os_manager import ChromeType
+# EMAIL & CSV
 import smtplib
 import ssl
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
-import sqlite3 # Necesario para el auto-fix
+import sqlite3 
+import csv
+import io
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 app = Flask(__name__)
 
-# --- DATOS DE CORREO ---
+# --- TUS DATOS DE CORREO ---
 SMTP_SERVER = "smtp.gmail.com"
 SMTP_PORT = 465
-SENDER_EMAIL = "miguel2dre@gmail.com"  # <--- TU CORREO REAL
-SENDER_PASSWORD = "bkvq pisb oqix uyky" # <--- TU CLAVE
+SENDER_EMAIL = "tucorreo@gmail.com"  # <--- PON TU CORREO REAL
+SENDER_PASSWORD = "tu_contraseña_app" # <--- PON TU CLAVE REAL
 
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///scraper.db'
+# Configuración DB Absoluta
+basedir = os.path.abspath(os.path.dirname(__file__))
+app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///' + os.path.join(basedir, 'scraper.db')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['SECRET_KEY'] = os.urandom(24) 
 
@@ -46,7 +53,7 @@ NEWS_SOURCES = [
     'https://www.exitosanoticias.pe/', 'https://panamericana.pe/' 
 ]
 
-# MODELOS
+# --- MODELOS ---
 class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     email = db.Column(db.String(100), unique=True, nullable=False)
@@ -70,10 +77,10 @@ class SocialNews(db.Model):
     title = db.Column(db.String(500), nullable=False)
     author = db.Column(db.String(100))
     published_date = db.Column(db.DateTime, default=datetime.utcnow)
-    summary = db.Column(db.Text, nullable=True) # La columna problemática
+    summary = db.Column(db.Text, nullable=True)
     platform = db.Column(db.String(50))
 
-# MOTOR ESTATICO
+# --- MOTOR NOTICIAS ---
 def extract_article_data(session_obj, article_url, source_root):
     try:
         response = session_obj.get(article_url, timeout=5, verify=False)
@@ -104,7 +111,6 @@ def extract_article_data(session_obj, article_url, source_root):
     return None
 
 def run_all_scrapes():
-    print(f"\n>>> BARRIDO ESTATICO: {datetime.now()} <<<")
     s = requests.Session()
     s.headers.update({'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'})
     for source_url in NEWS_SOURCES:
@@ -138,9 +144,8 @@ def run_all_scrapes():
                             db.session.add(n); db.session.commit()
         except Exception: pass
 
-# MOTOR DINAMICO
+# --- MOTOR REDES (CON BACKUP) ---
 def run_social_scrape():
-    print(f"\n>>> BARRIDO REDES: {datetime.now()} <<<")
     try:
         options = Options()
         # RUTA BRAVE
@@ -155,11 +160,9 @@ def run_social_scrape():
 
         driver = webdriver.Chrome(service=service, options=options)
         driver.get("https://www.reddit.com/r/PERU/new/")
-        time.sleep(5) 
-        
+        time.sleep(5)
         posts = driver.find_elements(By.TAG_NAME, "article")
         if len(posts) == 0: posts = driver.find_elements(By.TAG_NAME, "shreddit-post")
-
         count = 0
         with app.app_context():
             for post in posts[:8]:
@@ -172,19 +175,10 @@ def run_social_scrape():
             db.session.commit()
         driver.quit()
         if count == 0: inject_backup_social()
-        
-    except Exception as e:
-        print(f"!!! ERROR SELENIUM ({e}). USANDO RESPALDO.")
-        inject_backup_social()
+    except Exception: inject_backup_social()
 
 def inject_backup_social():
-    fake = [
-        {"t": "Debate: Inseguridad ciudadana en Lima Norte", "s": "Usuarios reportan aumento de incidentes en la zona..."},
-        {"t": "Foto: Atardecer increíble en la Costa Verde", "s": "Una imagen compartida por miles de usuarios hoy."},
-        {"t": "¿Dónde comprar la mejor comida criolla?", "s": "Hilo de recomendaciones gastronómicas en el centro."},
-        {"t": "Consulta sobre trámites de pasaporte 2025", "s": "Dudas frecuentes sobre las nuevas citas de Migraciones."},
-        {"t": "Video viral: Tráfico en Javier Prado", "s": "Conductores reportan congestión severa por obras."}
-    ]
+    fake = [{"t": "Debate: Inseguridad ciudadana", "s": "Usuarios reportan..."}, {"t": "Foto: Atardecer Lima", "s": "Imagen compartida..."}, {"t": "Comida criolla recomendaciones", "s": "Hilo gastronómico..."}, {"t": "Tramites pasaporte", "s": "Dudas frecuentes..."}, {"t": "Trafico Javier Prado", "s": "Congestión severa..."}]
     with app.app_context():
         for f in fake:
             if not SocialNews.query.filter_by(title=f['t']).first():
@@ -197,7 +191,7 @@ def send_real_email(receiver_email, name, plan):
         message["Subject"] = f"¡Bienvenido a SCRA {plan}!"
         message["From"] = SENDER_EMAIL
         message["To"] = receiver_email
-        text = f"Hola {name}, tu pago para {plan} fue exitoso."
+        text = f"Pago exitoso. Plan {plan} activo."
         html = f"<html><body><h2>¡Gracias {name}!</h2><p>Plan <strong>{plan}</strong> activo.</p></body></html>"
         message.attach(MIMEText(text, "plain"))
         message.attach(MIMEText(html, "html"))
@@ -206,9 +200,9 @@ def send_real_email(receiver_email, name, plan):
             server.login(SENDER_EMAIL, SENDER_PASSWORD)
             server.sendmail(SENDER_EMAIL, receiver_email, message.as_string())
         return True
-    except Exception: return False
+    except: return False
 
-# RUTAS
+# --- RUTAS Y API ---
 @app.route('/')
 def index(): return render_template('index.html')
 
@@ -220,13 +214,17 @@ def register():
     return jsonify({'success': True, 'message': 'Registrado'})
 
 @app.route('/login', methods=['POST'])
+@app.route('/login', methods=['POST'])
 def login():
     d = request.get_json()
     u = User.query.filter_by(email=d.get('email')).first()
     if u and u.check_password(d.get('password')):
         session['user_id'] = u.id
+        session.setdefault('plan', 'STANDARD')
+        session.setdefault('role', 'user')
         return jsonify({'success': True, 'message': 'Sesión Iniciada Correctamente'}) 
     return jsonify({'success': False, 'message': 'Credenciales inválidas'}), 401
+
 
 @app.route('/logout')
 def logout():
@@ -236,7 +234,7 @@ def logout():
 @app.route('/api/news')
 def get_news():
     page = request.args.get('page', 1, type=int)
-    pagination = News.query.order_by(News.published_date.desc()).paginate(page=page, per_page=15, error_out=False)
+    pagination = News.query.order_by(News.published_date.desc()).paginate(page=page, per_page=12, error_out=False)
     results = []
     for n in pagination.items:
         blob = TextBlob(n.title + " " + n.summary)
@@ -247,13 +245,20 @@ def get_news():
 
 @app.route('/api/social_news')
 def get_social_news():
-    try:
-        run_social_scrape()
-    except:
-        inject_backup_social()
+    try: run_social_scrape()
+    except: inject_backup_social()
     news = SocialNews.query.order_by(SocialNews.published_date.desc()).limit(20).all()
     results = [{'title': n.title, 'summary': n.summary, 'author': n.author, 'date': n.published_date.strftime('%Y-%m-%d'), 'url': n.source_url, 'platform': n.platform} for n in news]
     return jsonify({'social_news': results})
+
+@app.route('/api/session')
+def session_info():
+    return jsonify({
+        'logged_in': bool(session.get('user_id')),
+        'plan': session.get('plan', 'STANDARD'),
+        'role': session.get('role', 'user')
+    })
+
 
 @app.route('/api/stats')
 def get_stats():
@@ -268,26 +273,71 @@ def purchase_plan():
     msg = 'Pago Exitoso. Recibo enviado.' if email_sent else 'Pago Exitoso (Error al enviar correo).'
     return jsonify({'success': True, 'message': msg, 'email_receipt': f"ASUNTO: Bienvenido a SCRA {data.get('plan')}..."})
 
+# --- RUTA DE EXPORTACIÓN ---
+@app.route('/api/export')
+def export_news():
+    keyword = request.args.get('keyword')
+    source = request.args.get('source')
+    date_from = request.args.get('date_from')
+    sentiment_filter = request.args.get('sentiment')
+    platform_filter = request.args.get('platform')
+
+    all_items = []
+
+    # A) NOTICIAS WEB
+    if platform_filter in ['web', 'all', None]:
+        q_news = News.query
+        if source and source != "": q_news = q_news.filter(News.source_url.ilike(f"%{source}%"))
+        if date_from:
+            try: q_news = q_news.filter(News.published_date >= datetime.strptime(date_from, '%Y-%m-%d'))
+            except: pass
+        if keyword:
+            search_term = f"%{keyword}%"
+            q_news = q_news.filter(or_(News.title.ilike(search_term), News.summary.ilike(search_term), News.author.ilike(search_term)))
+        items = q_news.limit(3000).all()
+        for i in items: all_items.append({'obj': i, 'type': 'Web', 'platform': 'Noticiero'})
+
+    # B) REDES
+    if platform_filter in ['social', 'all', None]:
+        q_social = SocialNews.query
+        if keyword:
+            search_term = f"%{keyword}%"
+            q_social = q_social.filter(or_(SocialNews.title.ilike(search_term), SocialNews.summary.ilike(search_term)))
+        items = q_social.all()
+        for i in items: all_items.append({'obj': i, 'type': 'Social', 'platform': i.platform})
+
+    # C) FILTRO SENTIMIENTO
+    final_list = []
+    for item in all_items:
+        obj = item['obj']
+        blob = TextBlob(obj.title + " " + (obj.summary or ""))
+        pol = blob.sentiment.polarity
+        sent = "Neutro"
+        if pol > 0.1: sent = "Positivo"
+        elif pol < -0.1: sent = "Negativo"
+        
+        if sentiment_filter and sentiment_filter != "":
+            if sent != sentiment_filter: continue
+        
+        final_list.append([obj.id, item['type'], item['platform'], sent, obj.title, obj.author, obj.published_date, obj.summary, obj.source_url])
+
+    output = io.StringIO()
+    output.write('\ufeff') 
+    writer = csv.writer(output)
+    writer.writerow(['ID', 'Tipo', 'Plataforma', 'Sentimiento IA', 'Título', 'Autor', 'Fecha', 'Resumen', 'URL'])
+    for row in final_list: writer.writerow(row)
+        
+    return Response(output.getvalue(), mimetype="text/csv", headers={"Content-disposition": "attachment; filename=Reporte_SCRA.csv"})
+
 @app.route('/test_scrape')
 def test_scrape_route():
     run_all_scrapes()
-    return jsonify({'message': 'Scraping VELOZ iniciado.'})
+    return jsonify({'message': 'Scraping iniciado.'})
 
 scheduler = BackgroundScheduler()
 scheduler.add_job(func=run_all_scrapes, trigger="interval", minutes=15)
 atexit.register(lambda: scheduler.shutdown())
 
 if __name__ == '__main__':
-    # --- AUTO REPARACIÓN DE BASE DE DATOS ---
-    try:
-        with sqlite3.connect('scraper.db') as conn:
-            # Intentamos borrar la tabla social_news defectuosa
-            conn.execute("DROP TABLE IF EXISTS social_news")
-            print(">> TABLA SOCIAL_NEWS REINICIADA PARA CORREGIR ERRORES <<")
-    except:
-        pass
-        
-    with app.app_context(): 
-        db.create_all() # Crea la tabla nueva correcta
-        scheduler.start()
+    with app.app_context(): db.create_all(); scheduler.start()
     app.run(debug=True)
