@@ -8,6 +8,8 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+    <script src="https://js.stripe.com/v3/"></script>
+
   </head>
   <body>
     <header id="public-header">
@@ -56,7 +58,15 @@
                     <li class="nav-item"><a class="nav-link text-white" href="#" id="ai-link">Métricas IA</a></li>
                     <li class="nav-item d-none" id="admin-panel-link">  <a class="nav-link text-white" href="#" id="admin-link">Administración</a>
                     </li>
-                    <li class="nav-item"><a class="nav-link text-white" href="#" id="account-link">Cuenta</a></li>
+                    <li class="nav-item">
+                      <a class="nav-link text-white d-none" id="account-link" href="#">Cuenta</a>
+                    </li>
+
+
+                    <li class="nav-item">
+                        <a class="nav-link text-white" href="#" id="my-newspapers-link">Mis Periódicos</a>
+                    </li>
+
                     <li class="nav-item mt-5"><button class="btn w-100" id="logout-button">Salir</button></li>
                 </ul>
             </div>
@@ -70,8 +80,6 @@
                 </div>
                 <small class="text-muted" id="current-date"></small>
                 </h1>
-
-                
                 <div id="news-list-area"><p class="text-muted">Cargando noticias...</p></div>
                 <div id="social-news-area" class="d-none"><h2 class="mb-4 text-info">Redes Sociales (Reddit)</h2><div id="social-content-list" class="row"></div></div>
                 
@@ -81,20 +89,102 @@
                         <div class="card-header bg-success text-white">Generador de Reportes Avanzado</div>
                         <div class="card-body">
                             <form id="download-form" class="row g-3 align-items-end">
-                                <div class="col-md-3"><label class="form-label">Palabra Clave</label><input type="text" class="form-control" id="filter-keyword" placeholder="Ej: Futbol"></div>
-                                <div class="col-md-2"><label class="form-label">Fuente</label><select class="form-select" id="filter-source"><option value="">Todas</option><option value="rpp">RPP</option><option value="andina">Andina</option></select></div>
-                                <div class="col-md-2"><label class="form-label">Plataforma</label><select class="form-select" id="filter-platform"><option value="all">Todo</option><option value="web">Web</option><option value="social">Redes</option></select></div>
-                                <div class="col-md-2"><label class="form-label">Sentimiento</label><select class="form-select" id="filter-sentiment"><option value="">Todos</option><option value="Positivo">Positivo</option><option value="Negativo">Negativo</option></select></div>
-                                <div class="col-md-3"><button type="button" class="btn btn-success w-100" id="btn-download-csv">⬇ Descargar CSV</button></div>
-                            </form>
+                              <div class="col-md-3">
+                                  <label class="form-label">Palabra Clave</label>
+                                  <input type="text" class="form-control" id="filter-keyword" placeholder="Ej: Futbol">
+                              </div>
+
+                              <div class="col-md-2">
+                                  <label class="form-label">Periódico</label>
+                                  <select class="form-select" id="filter-source">
+                                      <option value="">Todos</option>
+                                      <!-- El JavaScript llenará el resto -->
+                                  </select>
+                              </div>
+
+                              <div class="col-md-2">
+                                  <label class="form-label">Plataforma</label>
+                                  <select class="form-select" id="filter-platform">
+                                      <option value="all">Todo</option>
+                                      <option value="web">Web</option>
+                                      <option value="social">Redes</option>
+                                  </select>
+                              </div>
+
+                              <div class="col-md-2">
+                                  <label class="form-label">Sentimiento</label>
+                                  <select class="form-select" id="filter-sentiment">
+                                      <option value="">Todos</option>
+                                      <option value="Positivo">Positivo</option>
+                                      <option value="Negativo">Negativo</option>
+                                  </select>
+                              </div>
+
+                              <div class="col-md-3">
+                                  <button type="button" class="btn btn-success w-100" id="btn-download-csv">
+                                      ⬇ Descargar CSV
+                                  </button>
+                              </div>
+                          </form>
+
                         </div>
                     </div>
                     <div class="row mb-4">
                         <div class="col-md-6"><div class="card shadow-sm h-100 border-primary"><div class="card-body text-center"><h5 class="card-title text-muted">Estado</h5><div class="p-3 bg-primary text-white rounded shadow w-75" id="subscription-badge"><h3 class="m-0 fw-bold">ESTÁNDAR</h3></div></div></div></div>
                         <div class="col-md-6"><div class="card shadow-sm h-100"><div class="card-body text-center"><h5 class="card-title">Total Noticias</h5><h1 class="display-1 fw-bold text-success" id="total-news-count">0</h1><div style="height: 100px;"><canvas id="totalNewsChart"></canvas></div></div></div></div>
                     </div>
-                    <div class="row"><div class="col-12"><div class="card shadow-sm"><div class="card-body"><h5 class="card-title">Ranking de Fuentes</h5><div style="height: 300px;"><canvas id="sourcesChart"></canvas></div></div></div></div></div>
-                </div>
+
+                  <!-- Ranking por AUTOR (lo que ya tenías) -->
+                  <div class="row">
+                    <div class="col-12">
+                      <div class="card shadow-sm mb-4">
+                        <div class="card-body">
+                          <h5 class="card-title">Ranking de Fuentes (Autor / Redacción)</h5>
+                          <div style="height: 300px;">
+                            <canvas id="sourcesChart"></canvas>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+<!-- Ranking por PERIÓDICO -->
+                  <div class="row">
+                    <div class="col-md-6">
+                      <div class="card shadow-sm mb-4">
+                        <div class="card-body">
+                          <h5 class="card-title">Ranking de Periódicos (Tabla)</h5>
+                          <div class="table-responsive">
+                            <table class="table table-sm table-striped" id="newspaper-table">
+                              <thead>
+                                <tr>
+                                  <th>#</th>
+                                  <th>Periódico</th>
+                                  <th class="text-end">Noticias</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                <!-- JS llenará esto -->
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="col-md-6">
+                      <div class="card shadow-sm mb-4">
+                        <div class="card-body">
+                          <h5 class="card-title">Ranking de Periódicos (Gráfico)</h5>
+                          <div style="height: 300px;">
+                            <canvas id="newspapersChart"></canvas>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  </div>
 
                 <div id="ai-metrics-area" class="d-none">
                     <h2 class="mb-4 text-primary">IA & Métricas</h2>
@@ -106,10 +196,132 @@
                     <h2 class="mb-4">Planes</h2>
                     <div class="row">
                         <div class="col-md-4 mb-4"><div class="card border-secondary"><div class="card-header">Estándar</div><div class="card-body"><h1>$0</h1><button class="btn btn-outline-secondary w-100" disabled>Actual</button></div></div></div>
-                        <div class="col-md-4 mb-4"><div class="card border-warning"><div class="card-header">VIP</div><div class="card-body"><h1>$9.99</h1><button class="btn btn-warning w-100" id="btn-plan-vip">Comprar</button></div></div></div>
-                        <div class="col-md-4 mb-4"><div class="card border-info"><div class="card-header">Platinum</div><div class="card-body"><h1>$19.99</h1><button class="btn btn-info w-100" id="btn-plan-platinum">Comprar</button></div></div></div>
+                        <div class="col-md-4 mb-4"><div class="card border-warning"><div class="card-header">VIP</div><div class="card-body"><h1>$9.99</h1><button class="btn btn-warning w-100" id="btn-plan-vip">Comprar VIP</button></div></div></div>
+                        <div class="col-md-4 mb-4"><div class="card border-info"><div class="card-header">Platinum</div><div class="card-body"><h1>$19.99</h1><button class="btn btn-info w-100" id="btn-plan-platinum">Comprar Platinum</button></div></div></div>
                     </div>
                 </div>
+                
+                <div id="my-newspapers-area" class="d-none">
+                  <h2 class="mb-3">Mis Periódicos</h2>
+
+                  <div class="card shadow-sm border-primary mb-4">
+                      <div class="card-header bg-primary text-white">Agregar Periódico</div>
+                      <div class="card-body">
+                          <form id="user-add-newspaper-form">
+                              <label class="form-label">Nombre del periódico</label>
+                              <input type="text" class="form-control mb-2" id="user-np-name" required>
+
+                              <label class="form-label">URL base</label>
+                              <input type="url" class="form-control mb-2" id="user-np-url" required>
+
+                              <button class="btn btn-primary w-100">Guardar</button>
+                          </form>
+
+                          <p id="user-np-feedback" class="mt-3 fw-bold"></p>
+                      </div>
+                  </div>
+              </div>
+
+
+
+
+                
+                <div id="admin-area" class="d-none">
+    <h2 class="mb-3">Panel de Administración</h2>
+
+    <!-- BLOQUE: CREAR ADMIN -->
+    <div class="card border-danger mb-3">
+        <div class="card-header bg-danger text-white">
+            Gestión de Administradores
+        </div>
+        <div class="card-body">
+            <p class="mb-3">
+                Desde aquí puedes otorgar rol de <strong>ADMIN</strong> a otros usuarios registrados.
+            </p>
+
+            <!-- ⚠️ FORM 1: totalmente cerrado aquí -->
+            <form id="admin-create-form" class="mb-2">
+                <label for="admin-email-target" class="form-label">Correo del usuario</label>
+                <input type="email" id="admin-email-target"
+                       class="form-control mb-2" placeholder="usuario@correo.com" required>
+                <button type="submit" class="btn btn-danger w-100">
+                    Convertir en ADMIN
+                </button>
+            </form>
+
+            <p id="admin-feedback" class="fw-bold mt-2"></p>
+        </div>
+    </div>
+
+    <!-- BLOQUE: DEGRADAR ADMIN -->
+    <div class="card border-secondary mb-3">
+        <div class="card-body">
+            <h4 class="card-title">Degradar Admin</h4>
+            <p class="mb-2">Quita el rol de administrador a un usuario.</p>
+
+            <!-- ⚠️ FORM 2: formulario separado, NO anidado -->
+            <form id="admin-remove-form" class="mb-2">
+                <label for="admin-remove-email" class="form-label">
+                    Correo del admin a degradar:
+                </label>
+                <input type="email" id="admin-remove-email"
+                       class="form-control mb-2" placeholder="admin@correo.com" required>
+                <button type="submit" class="btn btn-secondary w-100">
+                    Quitar Rol de Admin
+                </button>
+            </form>
+
+            <p id="admin-remove-feedback" class="fw-bold mt-2"></p>
+        </div>
+    </div>
+
+    <!-- BLOQUE:  ESTO ES PARA CREAR PERIODICOS-->
+    
+      <div class="card border-primary mb-4">
+          <div class="card-header bg-primary text-white">
+              Registrar Nuevo Periódico
+          </div>
+          <div class="card-body">
+
+              <p>Agrega una nueva fuente para el sistema de scraping.</p>
+
+              <form id="add-newspaper-form">
+                  <div class="mb-2">
+                      <label class="form-label">Nombre del periódico</label>
+                      <input type="text" id="np-name" class="form-control" placeholder="Ej: Diario X" required>
+                  </div>
+
+                  <div class="mb-2">
+                      <label class="form-label">URL base</label>
+                      <input type="url" id="np-url" class="form-control" placeholder="https://example.com" required>
+                  </div>
+
+                  <button type="submit" class="btn btn-primary w-100 mt-2">
+                      Guardar periódico
+                  </button>
+              </form>
+
+              <p id="np-feedback" class="fw-bold mt-2"></p>
+
+          </div>
+      </div>
+
+
+
+    <div class="card border-light">
+        <div class="card-header bg-light">
+            Lista de usuarios con rol ADMIN (pronto)
+        </div>
+        <div class="card-body">
+            <p class="mb-0">
+                Aquí más adelante mostraremos un listado de administradores registrados.
+            </p>
+        </div>
+    </div>
+</div>
+
+
+
             </div>
         </div>
     </div>

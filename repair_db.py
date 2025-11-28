@@ -1,5 +1,7 @@
 import sqlite3
 
+import app
+
 def fix_database():
     print("Iniciando reparación de base de datos...")
     try:
@@ -19,6 +21,15 @@ def fix_database():
         
     except Exception as e:
         print(f"❌ Error: {e}")
+
+        @app.route("/success")
+        def success_page():
+            return """
+    <h1>PAGO EXITOSO 🎉</h1>
+    <p>Tu compra fue procesada correctamente.</p>
+    <a href="/">Volver a la plataforma</a>
+    """
+
 
 if __name__ == "__main__":
     fix_database()
