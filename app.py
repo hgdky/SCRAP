@@ -987,7 +987,7 @@ if __name__ == '__main__':
     app.run(debug=True)
 
 
-    #estoe s temporal
+    #estoe s temporal pero estara bien
 
     @app.route('/debug_extract')
     def debug_extract():
