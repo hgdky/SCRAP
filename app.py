@@ -4,6 +4,7 @@ from sqlalchemy import or_
 from apscheduler.schedulers.background import BackgroundScheduler 
 import atexit 
 import os
+from dotenv import load_dotenv
 import requests
 from bs4 import BeautifulSoup
 from datetime import datetime
@@ -29,29 +30,50 @@ import io
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
+# ===============================
+#   CARGA .ENV ANTES DE TODO
+# ===============================
+
+basedir = os.path.abspath(os.path.dirname(__file__))
+load_dotenv(os.path.join(basedir, '.env'))
+
+# ===============================
+#   INICIAR FLASK
+# ===============================
+
 app = Flask(__name__)
 
-# --- TUS DATOS DE CORREO ---
-SMTP_SERVER = "smtp.gmail.com"
-SMTP_PORT = 465
-SENDER_EMAIL = "tucorreo@gmail.com"  # <--- PON TU CORREO REAL
-SENDER_PASSWORD = "tu_contraseña_app" # <--- PON TU CLAVE REAL
+# ===============================
+#   CONFIG EMAIL Y KEYS
+# ===============================
 
-# Configuración DB Absoluta
-basedir = os.path.abspath(os.path.dirname(__file__))
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///' + os.path.join(basedir, 'scraper.db')
+SMTP_SERVER = os.getenv("SMTP_SERVER", "smtp.gmail.com")
+SMTP_PORT = int(os.getenv("SMTP_PORT", 465))
+SENDER_EMAIL = os.getenv("SENDER_EMAIL")
+SENDER_PASSWORD = os.getenv("SENDER_PASSWORD")
+
+app.config['SECRET_KEY'] = os.getenv("FLASK_SECRET_KEY", os.urandom(24))
+
+# ===============================
+#   BASE DE DATOS
+# ===============================
+
+app.config['SQLALCHEMY_DATABASE_URI'] = "sqlite:///" + os.path.join(basedir, "scraper.db")
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-app.config['SECRET_KEY'] = os.urandom(24) 
 
 db = SQLAlchemy(app)
 
-# FUENTES
+# ===============================
+#   FUENTES
+# ===============================
+
 NEWS_SOURCES = [
     'https://rpp.pe/', 'https://rpp.pe/politica', 'https://rpp.pe/actualidad',
     'https://andina.pe/', 'https://andina.pe/agencia/politica',
     'https://larepublica.pe/', 'https://larepublica.pe/politica',
     'https://www.exitosanoticias.pe/', 'https://panamericana.pe/' 
 ]
+ 
 
 # --- MODELOS ---
 class User(db.Model):
